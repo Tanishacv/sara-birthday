@@ -1,5 +1,5 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Environment, OrbitControls } from "@react-three/drei";
+import { Environment, OrbitControls, Html } from "@react-three/drei";
 import {
   Suspense,
   useCallback,
@@ -77,7 +77,7 @@ const BACKGROUND_FADE_START = Math.max(
 );
 
 const TYPED_LINES = [
-  "> tina",
+  "> sara",
   "...",
   "> today is your birthday",
   "...",
@@ -289,17 +289,49 @@ function AnimatedScene({
           rotation={[0, 4.2, 0]}
           scale={0.75}
         />
-        {cards.map((card) => (
-          <BirthdayCard
-            key={card.id}
-            id={card.id}
-            image={card.image}
-            tablePosition={card.position}
-            tableRotation={card.rotation}
-            isActive={activeCardId === card.id}
-            onToggle={onToggleCard}
-          />
-        ))}
+       {cards.map((card) => (
+  <BirthdayCard
+    key={card.id}
+    id={card.id}
+    image={card.image}
+    tablePosition={card.position}
+    tableRotation={card.rotation}
+    isActive={activeCardId === card.id}
+    onToggle={onToggleCard}
+  >
+    <Html
+      transform
+      position={[0, 0, 0.01]}
+      rotation={[0, 0, 0]}
+      scale={0.2}
+      pointerEvents="none"
+    >
+      <div
+        style={{
+          width: "200px",
+          fontSize: "12px",
+          background: "white",
+          padding: "12px",
+          borderRadius: "8px",
+          textAlign: "center",
+          fontFamily: "serif",
+          color: "#4a2c2a",
+          boxShadow: "0 4px 10px rgba(0,0,0,0.2)",
+        }}
+      >
+        <strong>Dear Sara 💖</strong>
+        <br /><br />
+        Happy Birthday 🎂✨
+        <br />
+        May your days be filled with smiles, warmth, and beautiful moments.
+        <br /><br />
+        — From me 🌸
+      </div>
+    </Html>
+  </BirthdayCard>
+))}
+
+
       </group>
       <group ref={cakeGroup}>
         <Cake />
@@ -379,6 +411,81 @@ export default function App() {
   const [fireworksActive, setFireworksActive] = useState(false);
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
   const backgroundAudioRef = useRef<HTMLAudioElement | null>(null);
+  const micStreamRef = useRef<MediaStream | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const startMicMonitoring = async () => {
+  if (micStreamRef.current) return;
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    micStreamRef.current = stream;
+
+    const AudioContext =
+      window.AudioContext || (window as any).webkitAudioContext;
+    const audioCtx = new AudioContext();
+    audioCtxRef.current = audioCtx;
+
+    const source = audioCtx.createMediaStreamSource(stream);
+    const analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 2048;
+    analyserRef.current = analyser;
+
+    source.connect(analyser);
+
+    const data = new Float32Array(analyser.fftSize);
+
+    const loop = () => {
+      analyser.getFloatTimeDomainData(data);
+
+      let sum = 0;
+      for (let i = 0; i < data.length; i++) {
+        sum += data[i] * data[i];
+      }
+     const rms = Math.sqrt(sum / data.length);
+
+// 🔥 Blow detection threshold
+if (rms > 0.08 && isCandleLit && hasAnimationCompleted) {
+  setIsCandleLit(false);
+  setFireworksActive(true);
+  stopMicMonitoring();
+  return;
+}
+      rafRef.current = requestAnimationFrame(loop);
+    };
+
+    rafRef.current = requestAnimationFrame(loop);
+  } catch (err) {
+    console.warn("Microphone access denied or failed:", err);
+  }
+   };
+  const stopMicMonitoring = () => {
+  if (rafRef.current) {
+    cancelAnimationFrame(rafRef.current);
+    rafRef.current = null;
+  }
+
+  if (analyserRef.current) {
+    try {
+      analyserRef.current.disconnect();
+    } catch {}
+    analyserRef.current = null;
+  }
+
+  if (audioCtxRef.current) {
+    try {
+      audioCtxRef.current.close();
+    } catch {}
+    audioCtxRef.current = null;
+  }
+
+  if (micStreamRef.current) {
+    micStreamRef.current.getTracks().forEach((track) => track.stop());
+    micStreamRef.current = null;
+  }
+};
+  
 
   useEffect(() => {
     const audio = new Audio("/music.mp3");
@@ -498,9 +605,8 @@ export default function App() {
         return;
       }
       if (hasAnimationCompleted && isCandleLit) {
-        setIsCandleLit(false);
-        setFireworksActive(true);
-      }
+  startMicMonitoring();
+}
     };
 
     window.addEventListener("keydown", handleKeyDown);
@@ -539,7 +645,7 @@ export default function App() {
         </div>
       </div>
       {hasAnimationCompleted && isCandleLit && (
-        <div className="hint-overlay">press space to blow out the candle</div>
+        <div className="hint-overlay"> make a wish ✨</div>
       )}
       <Canvas
         gl={{ alpha: true }}
@@ -562,12 +668,12 @@ export default function App() {
           <ambientLight intensity={(1 - environmentProgress) * 0.8} />
           <directionalLight intensity={0.5} position={[2, 10, 0]} color={[1, 0.9, 0.95]}/>
           <Environment
-            files={["/shanghai_bund_4k.hdr"]}
+            files={["/iitdelhi.jpg"]}
             backgroundRotation={[0, 3.3, 0]}
             environmentRotation={[0, 3.3, 0]}
             background
-            environmentIntensity={0.1 * environmentProgress}
-            backgroundIntensity={0.05 * environmentProgress}
+            environmentIntensity={1.2 * environmentProgress}
+            backgroundIntensity={1 * environmentProgress}
           />
           <EnvironmentBackgroundController intensity={0.05 * environmentProgress} />
           <Fireworks isActive={fireworksActive} origin={[0, 10, 0]} />
